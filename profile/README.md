@@ -36,7 +36,7 @@ flowchart LR
 
 | Slot | App | 한 줄 소개 | Status | Repo |
 |:---:|---|---|:---:|---|
-| `01` | — | — | ⚪ | — |
+| `01` | 언제돼 | 모임 시간 조율 서비스 | 🔵 | [`unje`](https://github.com/idea-gongbang/unje) |
 | `02` | — | — | ⚪ | — |
 | `03` | — | — | ⚪ | — |
 | `04` | — | — | ⚪ | — |
@@ -61,22 +61,28 @@ flowchart LR
 
     subgraph Mac["MacBook · lid closed · 24/7"]
         subgraph K8s["Kubernetes"]
-            CFD[cloudflared] --> SVC[Service]
+            CFD[cloudflared] --> TR[Traefik]
+            TR --> SVC[Service]
             SVC --> POD[App Pods]
+            ARGO[Argo CD]
         end
     end
 
     Dev[개발 머신] -- git push --> GH[(GitHub)]
-    GH -. deploy .-> K8s
+    GH -- CI --> REG[(GHCR)]
+    ARGO -. deploy 브랜치를 가져옴 .-> GH
+    POD -. 이미지 .-> REG
 ```
 
 | Layer | 구성 | 비고 |
 |---|---|---|
 | Hardware | 남는 MacBook 1대 | 클램셸 모드, 상시 가동 |
-| Orchestration | Kubernetes | 배포판 미정 |
-| Ingress | Cloudflare Tunnel (`cloudflared`) | 아웃바운드 연결만 사용, 인바운드 포트 0개 |
+| Orchestration | Kubernetes (k3d) | 클러스터 `gongbang` 하나를 모든 앱이 같이 쓴다 |
+| Ingress | Cloudflare Tunnel (`cloudflared`) → Traefik | 아웃바운드 연결만 사용, 인바운드 포트 0개. 호스트네임으로 앱을 가른다 |
+| Domain | `ideagongbang.com` | 앱마다 서브도메인 하나 |
 | Source | GitHub `idea-gongbang` | 앱 레포는 비공개 |
-| Deploy | 미정 | 첫 앱 배포 때 결정 |
+| Deploy | GitHub Actions → GHCR → Argo CD | `main`에 병합하면 CI가 이미지를 올리고 `deploy` 브랜치를 갱신한다. Argo CD가 그 브랜치를 클러스터에 반영한다 |
+| Monitoring | Prometheus, Loki, Grafana | 클러스터 공용 |
 
 ## Server Map
 
@@ -84,9 +90,9 @@ flowchart LR
 
 | Slot | App | Namespace | Hostname | Service |
 |:---:|---|---|---|---|
-| — | `<app>` | `<app>` | `<app>.<domain>` | `<app>:80` |
+| `01` | 언제돼 | `unje` | `unje.ideagongbang.com` | `web:3000`, `api:8000` (`/api`) |
 
-<sub>위 행은 형식 예시. 앱을 배포할 때마다 한 줄씩 추가한다.</sub>
+<sub>앱을 배포할 때마다 한 줄씩 추가한다.</sub>
 
 > [!WARNING]
 > 터널 토큰과 API 키는 이 문서에 적지 않는다. Kubernetes Secret으로만 관리한다.
@@ -97,8 +103,8 @@ flowchart LR
 
 | 레포 | 용도 |
 |---|---|
-| `<app>` | 앱 하나당 레포 하나, 이름은 kebab-case |
-| `infra` | Kubernetes 매니페스트와 터널 설정 |
+| `<app>` | 앱 하나당 레포 하나, 이름은 kebab-case. 그 앱의 Kubernetes 매니페스트(`k8s/`)도 여기에 둔다 |
+| `infra` | 공용 클러스터 설정 (Traefik, 터널, Argo CD, 모니터링). 아직 레포로 올리지 않았다 |
 | `.github` | 이 문서 |
 
 **Branch** · GitHub Flow
